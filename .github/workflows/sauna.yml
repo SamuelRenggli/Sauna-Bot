@@ -1,0 +1,58 @@
+name: Sauna-Slot buchen
+
+on:
+  schedule:
+    # Montag 18:05 UTC = 19:05 (Winter) / 20:05 (Sommer) in Zürich.
+    # Früh starten, weil GitHub-Zeitpläne sich verspäten können;
+    # das Skript wartet selbst bis 21:30.
+    - cron: "5 18 * * 1"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Testlauf (ausfüllen, aber nicht bestätigen)"
+        type: boolean
+        default: true
+      target_date:
+        description: "Datum YYYY-MM-DD (leer = heute + 7 Tage)"
+        required: false
+        default: ""
+      target_time:
+        description: "Uhrzeit"
+        required: false
+        default: "21:30"
+
+concurrency:
+  group: sauna
+  cancel-in-progress: false
+
+jobs:
+  book:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Playwright installieren
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Buchen
+        run: python book.py
+        env:
+          FIRST_NAME: ${{ secrets.FIRST_NAME }}
+          LAST_NAME: ${{ secrets.LAST_NAME }}
+          EMAIL: ${{ secrets.EMAIL }}
+          PHONE: ${{ secrets.PHONE }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
+          NO_WAIT: ${{ github.event_name == 'workflow_dispatch' }}
+          TARGET_DATE: ${{ inputs.target_date }}
+          TARGET_TIME: ${{ inputs.target_time || '21:30' }}
+      - name: Screenshots hochladen
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: out/
+          retention-days: 14

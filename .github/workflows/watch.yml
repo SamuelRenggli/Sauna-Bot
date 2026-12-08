@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       test_mail:
-        description: "Nur Test-Mail senden"
+        description: "Nur Testmeldung senden"
         type: boolean
         default: false
 
@@ -32,10 +32,7 @@ jobs:
       - name: Prüfen
         run: python watch.py
         env:
-          SMTP_HOST: ${{ secrets.SMTP_HOST }}
-          SMTP_PORT: ${{ secrets.SMTP_PORT }}
-          SMTP_USER: ${{ secrets.SMTP_USER }}
-          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           MAIL_TO: ${{ secrets.MAIL_TO }}
           TEST_MAIL: ${{ inputs.test_mail }}
       - uses: actions/cache/save@v4

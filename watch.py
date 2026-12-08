@@ -1,20 +1,20 @@
 """
 Sauna-Watcher: schaut, ob in den nächsten Tagen ein 21:30-Slot frei ist,
-und schickt dann eine Mail. Bereits gemeldete Slots stehen in state.json
-(wird im Workflow per Cache zwischen Läufen behalten) -> keine Doppel-Mails.
+und meldet es via ntfy.sh (Push aufs Handy + Mail). Bereits gemeldete Slots stehen
+in state.json (wird im Workflow per Cache zwischen Läufen behalten) -> keine Doppel-Meldungen.
 
 Umgebungsvariablen:
-  SMTP_HOST, SMTP_PORT (465 = SSL, sonst STARTTLS), SMTP_USER, SMTP_PASS, MAIL_TO
+  NTFY_TOPIC  -> geheimer Topic-Name, im ntfy-App abonnieren
+  MAIL_TO     -> optional, ntfy leitet die Meldung an diese Adresse weiter
+  TEST_MAIL=true -> nur Testmeldung senden
   TARGET_TIME (Standard 21:30), DAYS_AHEAD (Standard 7)
 """
 
 import datetime as dt
 import json
 import os
-import smtplib
 import sys
 import urllib.request
-from email.message import EmailMessage
 from zoneinfo import ZoneInfo
 
 TZ = ZoneInfo("Europe/Zurich")
@@ -37,24 +37,22 @@ def free_slots():
 
 
 def send(slots):
-    msg = EmailMessage()
-    msg["Subject"] = f"Sauna: {TARGET_TIME}-Slot frei ({', '.join(s[:10] for s in slots)})"
-    msg["From"] = os.environ["SMTP_USER"]
-    msg["To"] = os.environ["MAIL_TO"]
-    msg.set_content("Freie Slots:\n" + "\n".join(slots) + f"\n\nBuchen: {BOOK_URL}\n")
-    host, port = os.environ["SMTP_HOST"], int(os.environ.get("SMTP_PORT") or "465")
-    smtp = smtplib.SMTP_SSL(host, port) if port == 465 else smtplib.SMTP(host, port)
-    with smtp:
-        if port != 465:
-            smtp.starttls()
-        smtp.login(os.environ["SMTP_USER"], os.environ["SMTP_PASS"])
-        smtp.send_message(msg)
+    topic = os.environ.get("NTFY_TOPIC", "").strip()
+    if not topic:
+        raise SystemExit("Secret NTFY_TOPIC fehlt (Settings -> Secrets and variables -> Actions -> Secrets)")
+    headers = {"Title": f"Sauna: {TARGET_TIME}-Slot frei", "Click": BOOK_URL, "Tags": "hotsprings"}
+    mail = os.environ.get("MAIL_TO", "").strip()
+    if mail:
+        headers["Email"] = mail
+    body = ("Freie Slots:\n" + "\n".join(slots) + f"\n\nBuchen: {BOOK_URL}").encode()
+    req = urllib.request.Request(f"https://ntfy.sh/{topic}", data=body, headers=headers)
+    urllib.request.urlopen(req, timeout=20).close()
 
 
 def main():
     if (os.environ.get("TEST_MAIL") or "").lower() == "true":
-        send(["TEST – Mailversand funktioniert"])
-        print("Test-Mail gesendet.")
+        send(["TEST – Benachrichtigung funktioniert"])
+        print("Testmeldung gesendet.")
         return 0
     seen = set(json.load(open(STATE))) if os.path.exists(STATE) else set()
     slots = free_slots()
@@ -62,7 +60,7 @@ def main():
     print(f"Frei: {slots or '-'} | neu: {new or '-'}")
     if new:
         send(new)
-        print("Mail gesendet.")
+        print("Meldung gesendet.")
     # Nur aktuell freie Slots merken: wird einer gebucht und später wieder frei, kommt erneut eine Mail.
     json.dump(slots, open(STATE, "w"))
     return 0

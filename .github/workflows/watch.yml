@@ -1,0 +1,38 @@
+name: Sauna-Slot beobachten
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"   # alle 15 Min (GitHub kann sich verspäten)
+  workflow_dispatch:
+
+concurrency:
+  group: sauna-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # Gemeldete Slots zwischen Läufen merken (Cache-Keys sind unveränderlich -> pro Lauf neuer Key)
+      - uses: actions/cache/restore@v4
+        with:
+          path: state.json
+          key: watch-state-${{ github.run_id }}
+          restore-keys: watch-state-
+      - name: Prüfen
+        run: python watch.py
+        env:
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+      - uses: actions/cache/save@v4
+        with:
+          path: state.json
+          key: watch-state-${{ github.run_id }}

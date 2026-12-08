@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "*/15 * * * *"   # alle 15 Min (GitHub kann sich verspäten)
   workflow_dispatch:
+    inputs:
+      test_mail:
+        description: "Nur Test-Mail senden"
+        type: boolean
+        default: false
 
 concurrency:
   group: sauna-watch
@@ -32,6 +37,7 @@ jobs:
           SMTP_USER: ${{ secrets.SMTP_USER }}
           SMTP_PASS: ${{ secrets.SMTP_PASS }}
           MAIL_TO: ${{ secrets.MAIL_TO }}
+          TEST_MAIL: ${{ inputs.test_mail }}
       - uses: actions/cache/save@v4
         with:
           path: state.json

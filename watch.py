@@ -52,6 +52,10 @@ def send(slots):
 
 
 def main():
+    if (os.environ.get("TEST_MAIL") or "").lower() == "true":
+        send(["TEST – Mailversand funktioniert"])
+        print("Test-Mail gesendet.")
+        return 0
     seen = set(json.load(open(STATE))) if os.path.exists(STATE) else set()
     slots = free_slots()
     new = [s for s in slots if s not in seen]

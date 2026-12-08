@@ -5,7 +5,8 @@ in state.json (wird im Workflow per Cache zwischen Läufen behalten) -> keine Do
 
 Umgebungsvariablen:
   NTFY_TOPIC  -> geheimer Topic-Name, im ntfy-App abonnieren
-  MAIL_TO     -> optional, ntfy leitet die Meldung an diese Adresse weiter
+  MAIL_TO     -> optional, Mail via ntfy (braucht NTFY_TOKEN eines ntfy.sh-Kontos)
+  NTFY_TOKEN  -> optional, Access-Token für Mail-Versand
   TEST_MAIL=true -> nur Testmeldung senden
   TARGET_TIME (Standard 21:30), DAYS_AHEAD (Standard 7)
 """
@@ -14,6 +15,7 @@ import datetime as dt
 import json
 import os
 import sys
+import urllib.error
 import urllib.request
 from zoneinfo import ZoneInfo
 
@@ -41,12 +43,24 @@ def send(slots):
     if not topic:
         raise SystemExit("Secret NTFY_TOPIC fehlt (Settings -> Secrets and variables -> Actions -> Secrets)")
     headers = {"Title": f"Sauna: {TARGET_TIME}-Slot frei", "Click": BOOK_URL, "Tags": "hotsprings"}
-    mail = os.environ.get("MAIL_TO", "").strip()
-    if mail:
-        headers["Email"] = mail
     body = ("Freie Slots:\n" + "\n".join(slots) + f"\n\nBuchen: {BOOK_URL}").encode()
-    req = urllib.request.Request(f"https://ntfy.sh/{topic}", data=body, headers=headers)
-    urllib.request.urlopen(req, timeout=20).close()
+    post = lambda t, h: urllib.request.urlopen(
+        urllib.request.Request(f"https://ntfy.sh/{t}", data=body, headers=h), timeout=20).close()
+    post(topic, headers)  # Push – muss klappen
+    print("Push gesendet.")
+
+    # Mail separat (eigenes Topic -> kein doppelter Push). ntfy.sh erlaubt Mail nur mit
+    # Konto-Token (NTFY_TOKEN); ein Fehler hier blockiert den Push nicht.
+    mail, token = os.environ.get("MAIL_TO", "").strip(), os.environ.get("NTFY_TOKEN", "").strip()
+    if mail:
+        h = {**headers, "Email": mail}
+        if token:
+            h["Authorization"] = f"Bearer {token}"
+        try:
+            post(f"{topic}-mail", h)
+            print("Mail gesendet.")
+        except urllib.error.HTTPError as e:
+            print(f"WARNUNG: Mail nicht gesendet ({e.code}): {e.read().decode(errors='replace')}")
 
 
 def main():
